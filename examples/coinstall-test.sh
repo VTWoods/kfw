@@ -45,6 +45,15 @@ FATFLAG=
 [ "${FAT:-0}" = 1 ] && FATFLAG=-fat
 
 fails=0
+active_vmid=
+cleanup() {
+    if [ -n "$active_vmid" ]; then
+        $KFW vm stop "$active_vmid" >/dev/null 2>&1
+        active_vmid=
+    fi
+}
+trap cleanup EXIT INT TERM
+
 check() { # check <name> <command>: PASS if the command succeeds
     if sh -c "$2" >/dev/null 2>&1; then
         echo "PASS: $1"
@@ -82,12 +91,13 @@ for fw in $FIRMWARES; do
     vmid="${ID}-${fw}"
     echo "==== Firmware $fw ($vmid) ===="
     $KFW vm stop "$vmid" >/dev/null 2>&1
+    active_vmid=$vmid
 
     echo "== 1. install pkg1 on $fw"
     if ! $KFW vm start -fw "$fw" -name "$vmid" $FATFLAG -pkg "$PKG1" -wait "$WAIT" -time "$TIME"; then
         echo "FAIL: [$fw] start with pkg1"
         fails=$((fails + 1))
-        $KFW vm stop "$vmid" >/dev/null 2>&1
+        cleanup
         continue
     fi
     pkg1_count=$($KFW vm exec "$vmid" 'ls -1 /usr/local/Kobo/imageformats/*.so 2>/dev/null | wc -l' | tr -d ' \r\n')
@@ -130,7 +140,7 @@ for fw in $FIRMWARES; do
     check_no_failsafe "[$fw] no failsafe after mod 2 uninstall" "$vmid"
     check "[$fw] Nickel running after mod 2 uninstall" "$KFW vm exec '$vmid' 'ps | grep -q [n]ickel'"
 
-    $KFW vm stop "$vmid" >/dev/null 2>&1
+    cleanup
 done
 
 echo "$fails failed checks"

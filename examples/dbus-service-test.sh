@@ -52,8 +52,17 @@ FATFLAG=
 [ "${FAT:-0}" = 1 ] && FATFLAG=-fat
 
 fails=0
-check() { # check <name> <command>: PASS if the command succeeds
-    if sh -c "$2" >/dev/null 2>&1; then
+active_vmid=
+cleanup() {
+    if [ -n "$active_vmid" ]; then
+        $KFW vm stop "$active_vmid" >/dev/null 2>&1
+        active_vmid=
+    fi
+}
+trap cleanup EXIT INT TERM
+
+check_exec() { # check_exec <label> <vmid> <cmd>: PASS if kfw vm exec succeeds
+    if $KFW vm exec "$2" "$3" >/dev/null 2>&1; then
         echo "PASS: $1"
     else
         echo "FAIL: $1"
@@ -86,22 +95,23 @@ for fw in $FIRMWARES; do
     vmid="${ID}-${fw}"
     echo "==== Firmware $fw ($vmid) ===="
     $KFW vm stop "$vmid" >/dev/null 2>&1
+    active_vmid=$vmid
 
     echo "== 1. first boot with $PKG on $fw"
     if ! $KFW vm start -fw "$fw" -name "$vmid" $FATFLAG -pkg "$PKG" -wait "$WAIT" -time "$TIME"; then
         echo "FAIL: [$fw] start with $PKG"
         fails=$((fails + 1))
-        $KFW vm stop "$vmid" >/dev/null 2>&1
+        cleanup
         continue
     fi
-    check "[$fw] system dbus-daemon running" "$KFW vm exec '$vmid' 'ps | grep -q [d]bus-daemon'"
+    check_exec "[$fw] system dbus-daemon running" "$vmid" 'ps | grep -q [d]bus-daemon'
     if [ -n "$POLICY" ]; then
-        check "[$fw] D-Bus policy file provisioned ($POLICY)" "$KFW vm exec '$vmid' \"test -f '$POLICY'\""
+        check_exec "[$fw] D-Bus policy file provisioned ($POLICY)" "$vmid" "test -f '$POLICY'"
     fi
     check_bus_owned "[$fw] bus name $BUS owned on first boot" "$vmid"
     check_dbus_method "[$fw] D-Bus call $METHOD succeeds on first boot" "$vmid"
     if [ -n "$CLI_CMD" ]; then
-        check "[$fw] CLI RPC succeeds ($CLI_CMD)" "$KFW vm exec '$vmid' \"$CLI_CMD\""
+        check_exec "[$fw] CLI RPC succeeds ($CLI_CMD)" "$vmid" "$CLI_CMD"
     fi
 
     echo "== 2. reboot persistence on $fw"
@@ -109,10 +119,10 @@ for fw in $FIRMWARES; do
     check_bus_owned "[$fw] bus name $BUS owned after reboot" "$vmid"
     check_dbus_method "[$fw] D-Bus call $METHOD succeeds after reboot" "$vmid"
     if [ -n "$CLI_CMD" ]; then
-        check "[$fw] CLI RPC succeeds after reboot" "$KFW vm exec '$vmid' \"$CLI_CMD\""
+        check_exec "[$fw] CLI RPC succeeds after reboot" "$vmid" "$CLI_CMD"
     fi
 
-    $KFW vm stop "$vmid" >/dev/null 2>&1
+    cleanup
 done
 
 echo "$fails failed checks"
