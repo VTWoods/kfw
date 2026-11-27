@@ -140,7 +140,11 @@ else
         mkdir -p /etc/dbus-1
         for bus in system session; do
             listen="unix:path=/var/run/dbus/system_bus_socket"
-            [ $bus = session ] && listen="unix:tmpdir=/tmp"
+            inc="  <includedir>/etc/dbus-1/system.d</includedir>"
+            if [ $bus = session ]; then
+                listen="unix:tmpdir=/tmp"
+                inc=""
+            fi
             cat > /etc/dbus-1/$bus.conf <<EOF
 <!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
@@ -151,10 +155,18 @@ else
   <policy context="default">
     <allow user="*"/>
     <allow own="*"/>
-    <allow send_type="method_call"/>
     <allow send_destination="*"/>
+    <allow send_type="method_call"/>
+    <allow send_type="method_return"/>
+    <allow send_type="error"/>
+    <allow send_type="signal"/>
     <allow receive_sender="*"/>
+    <allow receive_type="method_call"/>
+    <allow receive_type="method_return"/>
+    <allow receive_type="error"/>
+    <allow receive_type="signal"/>
   </policy>
+$inc
 </busconfig>
 EOF
         done
