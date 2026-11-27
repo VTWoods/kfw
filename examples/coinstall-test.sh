@@ -23,8 +23,9 @@
 #     example ".adds/nm/uninstall".
 #
 # Environment: KFW (default ./kfw), ID (default coinstall-test), FIRMWARES
-# (default "4.46.23852 6.0.279225"), WAIT (default "done init"), TIME (default
-# 5m), and FAT=1 for a FAT32 user partition as on a device.
+# (default "4.46.23852 6.0.279225"; FW=<ver> selects a single firmware), WAIT
+# (default "done init"), TIME (default 5m), and FAT=1 for a FAT32 user
+# partition as on a device.
 set -u
 # Git Bash turns an argument such as /mnt/onboard/x into a Windows path for kfw.exe.
 export MSYS_NO_PATHCONV=1
@@ -37,7 +38,7 @@ fi
 PKG1=$1 PKG2=$2 FLAG1=$3 FLAG2=$4
 KFW=${KFW:-./kfw}
 ID=${ID:-coinstall-test}
-FIRMWARES=${FIRMWARES:-"4.46.23852 6.0.279225"}
+FIRMWARES=${FIRMWARES:-${FW:-"4.46.23852 6.0.279225"}}
 WAIT=${WAIT:-"done init"}
 TIME=${TIME:-5m}
 FATFLAG=

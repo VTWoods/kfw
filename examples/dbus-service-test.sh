@@ -27,9 +27,9 @@
 #       /etc/dbus-1/system.d/com-github-shermp-nickeldbus.conf
 #
 # Environment: KFW (default ./kfw), ID (default dbus-service-test), FIRMWARES
-# (default "4.46.23852 6.0.279225"), WAIT (default "done init"), TIME (default
-# 5m), CLI_CMD (optional command run via kfw vm exec), and FAT=1 for a FAT32
-# user partition.
+# (default "4.46.23852 6.0.279225"; FW=<ver> selects a single firmware), WAIT
+# (default "done init"), TIME (default 5m), CLI_CMD (optional command run via
+# kfw vm exec), and FAT=1 for a FAT32 user partition.
 set -u
 # Git Bash turns an argument such as /mnt/onboard/x into a Windows path for kfw.exe.
 export MSYS_NO_PATHCONV=1
@@ -44,7 +44,7 @@ METHOD=${4:-org.freedesktop.DBus.Introspectable.Introspect}
 POLICY=${5:-}
 KFW=${KFW:-./kfw}
 ID=${ID:-dbus-service-test}
-FIRMWARES=${FIRMWARES:-"4.46.23852 6.0.279225"}
+FIRMWARES=${FIRMWARES:-${FW:-"4.46.23852 6.0.279225"}}
 WAIT=${WAIT:-"done init"}
 TIME=${TIME:-5m}
 CLI_CMD=${CLI_CMD:-}
