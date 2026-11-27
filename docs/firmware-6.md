@@ -77,7 +77,15 @@ The NickelHook fork:
 - NickelHook checks the uninstall flags in `nh_init`, an ELF constructor without a priority. The `init` function of the mod runs later, so it cannot create the flag file in time. A constructor with a priority, for example `__attribute__((constructor(200)))`, runs before `nh_init` in the same library. Use only plain C file calls there, no Qt and no `nh_*` helpers. Check the order with `readelf` on `.init_array`.
 - A seed constructor writes the first-start files (the flag file, a NickelMenu entry) once, and then a receipt file. With the receipt present, a missing flag file means uninstall again. NickelSync does this.
 - NickelHook deletes the library of the build that runs. Make the uninstall code of the mod also delete the other build. Otherwise the other build stays in `/usr/local/Kobo/imageformats`.
-- The NickelHook fork crashes in every uninstall of a mod that does not link `resources.c`: its hidden weak `nh_resources_uninstalled` resolves to the load address, not to null. Define that function in the mod.
+- The NickelHook fork (`nicoverbruggen/NickelHook:qt6-support`) crashes in every uninstall of a mod that does not link `resources.c`: its hidden weak `nh_resources_uninstalled` resolves to the load address, not to null. Either use a NickelHook build with a weak no-op definition, or define that function in the mod.
+
+## System D-Bus policy
+
+- On 6.0, `/usr/share/dbus-1/system.conf` includes both `/usr/share/dbus-1/system.d` and `/etc/dbus-1/system.d` (where Kobo places `nickel.conf` and its other policies). Unlike the permissive 4.x emulator config, 6.0's real `dbus-daemon` enforces policy and rejects owning unlisted bus names by default.
+- Because `Kobo.tgz` can extract files only under `/usr/local/Kobo` and `dbus-daemon --system` starts before Nickel, a mod that registers a system D-Bus service cannot place its policy file in `/etc/dbus-1/system.d/` through the archive.
+- Bundle the `.conf` file under `/usr/local/Kobo/<mod>/`, copy it into `/etc/dbus-1/system.d/` during startup before calling `registerService()`, and invoke `org.freedesktop.DBus.ReloadConfig` (falling back to `SIGHUP` on `dbus-daemon`) so the bus name can be claimed on the first boot without an extra reboot.
+- Remove the installed `/etc/dbus-1/system.d/*.conf` file in the mod's uninstall callback.
+- `examples/dbus-service-test.sh` verifies first-boot policy provisioning, bus ownership, RPC calls, and reboot persistence in `kfw vm`.
 
 ## Firmware updates
 

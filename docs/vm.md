@@ -75,6 +75,10 @@ In Git Bash on Windows, set `MSYS_NO_PATHCONV=1` before you give a device path t
 
 `examples/upgrade-test.sh` runs a full path: the old package on 4.x, the new package, the upgrade to 6.x, the package again, and the uninstall. It reaches the device only through `kfw`, so it works with both kinds of user partition.
 
+`examples/coinstall-test.sh` installs two dual-Qt `Kobo.tgz` mods side-by-side on 4.x and 6.x and checks simultaneous plugin loading, zero failsafe rollbacks, reboot persistence, and independent uninstall.
+
+`examples/dbus-service-test.sh` checks a mod's system D-Bus policy provisioning, bus ownership (`NameHasOwner`), `dbus-send` RPC call, optional CLI invocation, and reboot persistence on 4.x and 6.x.
+
 ## The user partition
 
 By default, the user partition is the folder `onboard/` in the state folder, a bind mount of a host folder. You can read and change its files from the host. But it differs from a device:
