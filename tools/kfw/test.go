@@ -232,8 +232,7 @@ func analyzeELF(dest string, b []byte) *pkgELF {
 			ws := bytes.Split(d, []byte{0})
 			// NickelHook.h defines NH_VERSION as "dev" when the build passes
 			// no VERSION (a build image without git).
-			e.DevBuild = bytes.Contains(d, []byte("(NickelHook) initializing")) &&
-				slices.ContainsFunc(ws, func(w []byte) bool { return string(w) == "dev" })
+			e.DevBuild = isNickelHookDevBuild(ws)
 			for _, w := range ws {
 				n := string(w)
 				if reMangled.MatchString(n) && !own[n] && !slices.ContainsFunc(e.Undef, func(r symRef) bool { return r.Name == n }) {
@@ -245,6 +244,68 @@ func analyzeELF(dest string, b []byte) *pkgELF {
 	sort.Strings(e.Mangled)
 	e.Mangled = slices.Compact(e.Mangled)
 	return e
+}
+
+// isNickelHookDevBuild reports whether the NUL-separated .rodata strings of a
+// NickelHook plugin indicate NH_VERSION == "dev". Checking for any "dev" in
+// .rodata causes false positives when unrelated mod code stringifies an
+// identifier named "dev" (for example NM_CHECK(dev, ...)).
+func isNickelHookDevBuild(raw [][]byte) bool {
+	var ws []string
+	initIdx := -1
+	hasDev := false
+	for _, w := range raw {
+		if len(w) == 0 {
+			continue
+		}
+		s := string(w)
+		if s == "dev" {
+			hasDev = true
+		}
+		if initIdx < 0 && strings.Contains(s, "(NickelHook) initializing") {
+			initIdx = len(ws)
+		}
+		ws = append(ws, s)
+	}
+	if initIdx < 0 || !hasDev {
+		return false
+	}
+	// nh.c places NH_VERSION immediately adjacent to "(NickelHook) initializing"
+	// between "(NickelHook) fatal: ..." and "(NickelHook) ... desc: %s".
+	prev := ""
+	if initIdx > 0 {
+		prev = ws[initIdx-1]
+	}
+	next := ""
+	if initIdx+1 < len(ws) {
+		next = ws[initIdx+1]
+	}
+	if prev == "dev" || next == "dev" {
+		return true
+	}
+	// If a non-NickelHook string sits adjacent to the init format string, it is
+	// an explicit NH_VERSION rather than "dev".
+	if (prev != "" && !strings.HasPrefix(prev, "(NickelHook)")) ||
+		(next != "" && !strings.HasPrefix(next, "(NickelHook)")) {
+		return false
+	}
+	// Both neighbors are "(NickelHook)" strings, meaning nh.o's "dev" literal
+	// was merged by the linker with an earlier "dev" string elsewhere in .rodata.
+	return true
+}
+
+// elfQtMajor returns the Qt major version (5 or 6) linked by an ELF via
+// DT_NEEDED, or 0 if it does not link Qt 5/6 libraries.
+func elfQtMajor(needed []string) int {
+	for _, n := range needed {
+		if strings.HasPrefix(n, "libQt5") {
+			return 5
+		}
+		if strings.HasPrefix(n, "libQt6") {
+			return 6
+		}
+	}
+	return 0
 }
 
 // qtPluginVersion reads the Qt version from the plugin metadata of f. It
@@ -352,6 +413,18 @@ func testFirmware(files []*pkgFile, kind string, fw *fwLibs) []finding {
 			nickel = &fw.Libs[i]
 		}
 	}
+	helperQt := map[int]bool{}
+	for _, f := range files {
+		if f.ELF == nil || len(f.ELF.Problems) > 0 || f.ELF.Static {
+			continue
+		}
+		if f.ELF.QtMajor > 0 && pluginDir(path.Dir(f.Dest), fw) {
+			continue
+		}
+		if qt := elfQtMajor(f.ELF.Needed); qt > 0 {
+			helperQt[qt] = true
+		}
+	}
 	plugins, matching := 0, 0
 	for _, f := range files {
 		e := f.ELF
@@ -384,6 +457,9 @@ func testFirmware(files []*pkgFile, kind string, fw *fwLibs) []finding {
 			if nickel != nil {
 				roots = append(roots, nickel.Needed, []string{"libnickel.so.1"})
 			}
+		} else if qt := elfQtMajor(e.Needed); qt > 0 && qt != fw.QtMajor && helperQt[fw.QtMajor] {
+			fs = append(fs, finding{"INFO", fmt.Sprintf("`%s` links Qt %d. Skipped on Qt %d because the package also includes a Qt %d binary.", f.Dest, qt, fw.QtMajor, fw.QtMajor)})
+			continue
 		}
 		roots = append(roots, e.Needed)
 		libs, missing := r.closure(roots...)

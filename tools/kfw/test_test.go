@@ -78,3 +78,103 @@ func TestPackage(t *testing.T) {
 		t.Errorf("missing library and name:\n%s", levels(fs))
 	}
 }
+
+func helperBin(dest string, qt int, undef ...string) *pkgFile {
+	e := &pkgELF{QtMinor: -1, Lib: Lib{Path: dest, Needed: []string{map[int]string{5: "libQt5Core.so.5", 6: "libQt6Core.so.6"}[qt], "libc.so.6"}}}
+	for _, u := range undef {
+		n, v, _ := strings.Cut(u, "@")
+		e.Undef = append(e.Undef, symRef{Name: n, Version: v})
+	}
+	return &pkgFile{Dest: dest, ELF: e}
+}
+
+func TestDualQtHelpers(t *testing.T) {
+	qt5 := plugin("/usr/local/Kobo/imageformats/libmod.so", 5, "memcpy@GLIBC_2.4", "qt_func@Qt_5")
+	qt6 := plugin("/usr/local/Kobo/imageformats/libmod-qt6.so", 6, "memcpy@GLIBC_2.4", "qt_func@Qt_6")
+	cli5 := helperBin("/usr/local/Kobo/mod/cli-qt5", 5, "memcpy@GLIBC_2.4", "qt_func@Qt_5")
+	cli6 := helperBin("/usr/local/Kobo/mod/cli-qt6", 6, "memcpy@GLIBC_2.4", "qt_func@Qt_6")
+	fw4, fw6 := fakeFirmware("koboroot", 5), fakeFirmware("rootfs", 6)
+
+	// Dual-Qt package with paired Qt 5 and Qt 6 helper executables passes on both.
+	for _, fw := range []*fwLibs{fw4, fw6} {
+		fs := testFirmware([]*pkgFile{qt5, qt6, cli5, cli6}, "kobo", fw)
+		if st := status(fs); st != "OK" {
+			t.Errorf("dual Kobo.tgz with paired Qt helpers on Qt %d: %s\n%s", fw.QtMajor, st, levels(fs))
+		}
+		if !strings.Contains(levels(fs), "INFO:") || !strings.Contains(levels(fs), "Skipped on Qt") {
+			t.Errorf("expected INFO skip for mismatched helper on Qt %d:\n%s", fw.QtMajor, levels(fs))
+		}
+	}
+
+	// A single Qt 5 helper without a Qt 6 companion still fails on Qt 6.
+	fs := testFirmware([]*pkgFile{qt5, qt6, cli5}, "kobo", fw6)
+	if st := status(fs); st != "FAIL" || !strings.Contains(levels(fs), "needs `libQt5Core.so.5`") {
+		t.Errorf("unpaired Qt 5 helper on Qt 6 should FAIL:\n%s", levels(fs))
+	}
+}
+
+func TestIsNickelHookDevBuild(t *testing.T) {
+	toRaw := func(ss ...string) [][]byte {
+		out := make([][]byte, len(ss))
+		for i, s := range ss {
+			out[i] = []byte(s)
+		}
+		return out
+	}
+	cases := []struct {
+		name string
+		ws   []string
+		want bool
+	}{
+		{
+			name: "explicit version with unrelated dev string elsewhere",
+			ws: []string{
+				"dev", "other",
+				"(NickelHook) fatal: NickelHook->info is NULL",
+				"v0.6.0-qt6",
+				"(NickelHook) initializing '%s' (version: %s)",
+				"(NickelHook) ... desc: %s",
+			},
+			want: false,
+		},
+		{
+			name: "adjacent dev version",
+			ws: []string{
+				"(NickelHook) fatal: NickelHook->info is NULL",
+				"dev",
+				"(NickelHook) initializing '%s' (version: %s)",
+				"(NickelHook) ... desc: %s",
+			},
+			want: true,
+		},
+		{
+			name: "merged dev version with both neighbors NickelHook strings",
+			ws: []string{
+				"dev", "other",
+				"(NickelHook) fatal: NickelHook->info is NULL",
+				"(NickelHook) initializing '%s' (version: %s)",
+				"(NickelHook) ... desc: %s",
+			},
+			want: true,
+		},
+		{
+			name: "no dev string at all",
+			ws: []string{
+				"(NickelHook) fatal: NickelHook->info is NULL",
+				"v1.0.0",
+				"(NickelHook) initializing '%s' (version: %s)",
+			},
+			want: false,
+		},
+		{
+			name: "not a NickelHook binary",
+			ws:   []string{"dev", "hello"},
+			want: false,
+		},
+	}
+	for _, tc := range cases {
+		if got := isNickelHookDevBuild(toRaw(tc.ws...)); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
