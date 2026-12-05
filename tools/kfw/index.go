@@ -132,7 +132,7 @@ func buildImage(dir, ver, zipPath string) (string, error) {
 		defer r.Close()
 		// Unpack and pack again: the tgz has duplicate paths, which import refuses.
 		c := exec.Command(eng, "run", "--rm", "-i", toolImage, "sh", "-ec",
-			"mkdir /tmp/r && cd /tmp/r && tar xz && "+sonameLinks+" && tar -c .")
+			"mkdir /tmp/r && chmod 755 /tmp/r && cd /tmp/r && tar xz && "+sonameLinks+" && tar -c .")
 		c.Stdin = r
 		fmt.Println("building", img, "from KoboRoot.tgz")
 		return "koboroot", importOrRemove(eng, img, c, importCmd)
@@ -148,7 +148,7 @@ func buildImage(dir, ver, zipPath string) (string, error) {
 		defer os.Remove(ext4)
 		// debugfs reads the ext4 image without a mount.
 		c := exec.Command(eng, "run", "--rm", "-v", hostPath(cache)+":/w:ro", toolImage, "sh", "-ec",
-			`mkdir /tmp/r && debugfs -R "rdump / /tmp/r" /w/rootfs.ext4 >/dev/null 2>&1; tar -C /tmp/r -c .`)
+			`mkdir /tmp/r && debugfs -R "rdump / /tmp/r" /w/rootfs.ext4 >/dev/null 2>&1; chmod 755 /tmp/r && tar -C /tmp/r -c .`)
 		fmt.Println("building", img, "from rootfs.img")
 		return "rootfs", importOrRemove(eng, img, c, importCmd)
 	}

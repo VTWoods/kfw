@@ -15,6 +15,9 @@
 # /state/syslog.txt.
 
 # The 4.x KoboRoot.tgz has no /tmp and /var: the base rootfs of the device has them.
+# Ensure / is 0755 (matching real Kobo rootfs.img) so non-root daemons like
+# dbus-daemon's messagebus user can traverse / to reload /etc/dbus-1/system.d.
+chmod 755 /
 mkdir -p /tmp /var/lib/dbus /var/run/dbus /var/log /run/dbus
 chmod 1777 /tmp
 
